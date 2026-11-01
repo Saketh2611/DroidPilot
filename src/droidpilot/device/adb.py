@@ -24,7 +24,9 @@ class ADBClient:
                 devices.append({"serial": parts[0], "status": parts[1]})
         return devices
 
-    def shell(self, *args: str) -> str:
+    def shell(self, *args: str, serial: str | None = None) -> str:
+        if serial:
+            return self._run("-s", serial, "shell", *args)
         return self._run("shell", *args)
 
     def screenshot(self, serial: str | None = None, path: str = "/sdcard/screenshot.png") -> str:

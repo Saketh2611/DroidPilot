@@ -12,6 +12,16 @@ class MockAgent(Agent):
         lowered = goal.lower()
         package = (state.current_package or "").lower()
 
+        tv_apps = {
+            "netflix": "com.netflix.ninja",
+            "youtube": "com.google.android.youtube.tv",
+        }
+        for app_name, app_package in tv_apps.items():
+            if app_name in lowered:
+                if package != app_package:
+                    return LaunchAppAction(package=app_package)
+                return DoneAction(reason=f"{app_name.title()} is open")
+
         if any(word in lowered for word in ("calculator", "calc")):
             calc_packages = {
                 "com.google.android.calculator",

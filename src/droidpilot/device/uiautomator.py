@@ -140,6 +140,31 @@ class UIAutomatorDevice(AndroidDevice):
         text = target.get("text")
         resource_id = target.get("resource_id")
         description = target.get("description")
+        x = target.get("x")
+        y = target.get("y")
+        if x is not None and y is not None:
+            width = device.info["displayWidth"]
+            height = device.info["displayHeight"]
+            if x >= width or y >= height:
+                raise ValueError(
+                    f"Tap coordinates ({x}, {y}) are outside the screen "
+                    f"bounds {width}x{height}"
+                )
+            clickable_bounds = [
+                node.get("bounds")
+                for node in self._last_elements
+                if node.get("clickable") and node.get("bounds")
+            ]
+            if clickable_bounds and not any(
+                left <= x <= right and top <= y <= bottom
+                for left, top, right, bottom in clickable_bounds
+            ):
+                raise ValueError(
+                    f"Tap coordinates ({x}, {y}) do not fall within any "
+                    "clickable UI element from the latest screen"
+                )
+            device.click(x, y)
+            return {"status": "success", "target": {"x": x, "y": y}}
         if resource_id:
             device(resourceId=resource_id).click()
             return {"status": "success", "target": {"resource_id": resource_id}}
@@ -242,7 +267,7 @@ class UIAutomatorDevice(AndroidDevice):
     
     def find_calculator_package(self) -> str | None:
         packages = self.adb.shell(
-            "pm list packages"
+            "pm", "list", "packages", serial=self.serial
         )
 
         if isinstance(packages, bytes):
@@ -321,7 +346,13 @@ class UIAutomatorDevice(AndroidDevice):
             raise ValueError("Invalid phone number")
 
         self.adb.shell(
-            f'am start -a android.intent.action.DIAL -d "tel:{number}"'
+            "am",
+            "start",
+            "-a",
+            "android.intent.action.DIAL",
+            "-d",
+            f"tel:{number}",
+            serial=self.serial,
         )
 
         return {

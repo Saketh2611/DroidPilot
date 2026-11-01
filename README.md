@@ -148,9 +148,9 @@ Android phone
 
 The LLM decides **what** to do next. DroidPilot controls **how** it is executed safely.
 
-### Is a multimodal LLM required?
+### Does the planner see the screen?
 
-**No.** DroidPilot today uses a **text-only** planner. You do not need a vision-capable model for the current implementation to work.
+**Yes, with the Gemini provider.** Each step sends Gemini both the UI hierarchy and the latest screenshot, so it can use visible controls even when Android TV does not expose them in the accessibility tree.
 
 Each step, the LLM receives **JSON text** built in `agent/prompts.py`:
 
@@ -160,31 +160,13 @@ Each step, the LLM receives **JSON text** built in `agent/prompts.py`:
 - **ui_elements** — flat list from the Android accessibility tree (`text`, `resource_id`, `description`, `bounds`, `clickable`, `element_id`)
 - **recent_actions** — last few steps for context
 
-It does **not** receive the screenshot image, even though `observe()` captures one every step. The screenshot path is stored in `DeviceState` for logging/debugging, but `GeminiAgent` sends only text:
+Each step, the planner receives:
 
-```python
-contents=f"{SYSTEM_PROMPT}\n\n{prompt}"   # text in, JSON out
-```
+- The goal, current app, device info, and recent actions
+- `ui_elements` from the Android accessibility hierarchy
+- The latest screenshot image
 
-| Requirement | Needed today? |
-|---|---|
-| Text in → JSON out | **Yes** |
-| Vision / multimodal (image input) | **No** — not used |
-| Good at following structured action schemas | **Yes** |
-
-Any capable **text LLM** (Gemini, Groq/Llama, etc.) that returns valid JSON is enough.
-
-### When would vision (multimodal) help?
-
-Vision is **optional** and **not implemented yet**, but it could improve automation later when:
-
-- Launcher icons have no text labels in the UI tree
-- The accessibility tree is incomplete (games, WebViews, custom canvases)
-- Layout must be inferred visually because XML does not describe it well
-
-Many Gemini models support vision, but DroidPilot currently plans from the **accessibility hierarchy**, not pixels.
-
-**Bottom line:** today it is **LLM + structured UI text → JSON action → uiautomator2/ADB**, not **LLM sees screenshot → action**.
+The model may tap a UI element or use an `{ "x": ..., "y": ... }` screen coordinate when a visible control is missing from the hierarchy. Coordinate taps are checked against the screen dimensions. Screenshot input is used by Gemini; other providers may not support images.
 
 ---
 
@@ -284,6 +266,33 @@ adb devices
 3. Connect via USB and approve the debug prompt
 4. Confirm with `adb devices` (status should be `device`)
 
+### Connect to Android TV over Wi-Fi
+
+Enable **Network debugging** or **Wireless debugging** in the TV's developer
+options, then connect using the address and port shown by the TV. If ADB lists
+more than one device, set `DROIDPILOT_DEVICE_ID` to the TV's serial so DroidPilot
+does not try to use an ambiguous default device:
+
+```env
+DROIDPILOT_DEVICE_ID=192.168.29.64:45621
+```
+
+The IP or port can change when the TV reconnects to Wi-Fi; update this value if
+that happens. YouTube and Netflix can be opened by app name with
+`droidpilot open youtube` and `droidpilot open netflix`.
+
+Use the TV UI and type into a focused search field with:
+
+```bash
+droidpilot inspect
+droidpilot tap --element 12
+droidpilot type "search text"
+droidpilot press enter
+```
+
+Element numbers depend on the current screen; run `inspect` again when the UI
+changes.
+
 ### uiautomator2
 
 On first connect, uiautomator2 may install its agent APK on the device automatically. Ensure the phone stays unlocked during initial setup.
@@ -305,7 +314,7 @@ DROIDPILOT_PROVIDER=gemini
 # Optional
 DROIDPILOT_MAX_STEPS=20
 DROIDPILOT_SCREENSHOT_DIR=./screenshots
-DROIDPILOT_DEVICE_ID=          # leave empty for default device
+DROIDPILOT_DEVICE_ID=          # optional ADB serial; set to the TV IP:port when using a TV
 
 # Optional Groq support
 GROQ_API_KEY=

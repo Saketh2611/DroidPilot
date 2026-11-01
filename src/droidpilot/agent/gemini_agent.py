@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import Any
 
 from google import genai
@@ -25,6 +26,15 @@ class GeminiAgent(Agent):
             raise ValueError("GOOGLE_API_KEY is not configured")
 
         prompt = build_user_prompt(goal=goal, state=state, history=history)
+        if not state.screenshot:
+            raise ValueError("No screenshot is available for visual device control")
+        screenshot_path = Path(state.screenshot)
+        if not screenshot_path.is_file():
+            raise FileNotFoundError(f"Device screenshot not found: {screenshot_path}")
+        screenshot_part = types.Part.from_bytes(
+            data=screenshot_path.read_bytes(),
+            mime_type="image/png",
+        )
 
         last_error: Exception | None = None
         for attempt in range(4):
@@ -39,7 +49,10 @@ class GeminiAgent(Agent):
 
                 response = self.client.models.generate_content(
                     model=self.model,
-                    contents=f"{SYSTEM_PROMPT}\n\n{prompt}",
+                    contents=[
+                        f"{SYSTEM_PROMPT}\n\n{prompt}",
+                        screenshot_part,
+                    ],
                     config=types.GenerateContentConfig(**config_kwargs),
                 )
                 text = self._extract_text(response)

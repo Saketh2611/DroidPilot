@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -12,6 +13,14 @@ from .config import settings
 
 app = typer.Typer(help="DroidPilot: AI-assisted Android automation CLI")
 console = Console()
+APP_PACKAGES = {
+    "netflix": "com.netflix.ninja",
+    "youtube": "com.google.android.youtube.tv",
+}
+
+
+def resolve_app_package(app: str) -> str:
+    return APP_PACKAGES.get(app.lower(), app)
 
 
 def normalize_shell_command(raw: str) -> str:
@@ -84,6 +93,7 @@ def inspect() -> None:
 
 @app.command("open")
 def open_app(package: str) -> None:
+    package = resolve_app_package(package)
     client = DroidPilotClient()
     result = client.open_app(package)
     console.print(f"[green]Opened app {package}[/green]")
@@ -165,8 +175,25 @@ def export_session(path: str) -> None:
 @app.command("run")
 def run_goal(goal: str, max_steps: int = 20) -> None:
     client = DroidPilotClient()
-    results = client.run_goal(goal, max_steps=max_steps)
-    console.print(f"[green]Completed goal with {len(results)} steps[/green]")
+
+    def report_step(step: int, result: dict[str, Any]) -> None:
+        action = result.get("action", "action")
+        if result.get("status") == "error":
+            console.print(
+                f"[red]Step {step}: {action} failed - {result.get('error', 'unknown error')}[/red]"
+            )
+        else:
+            console.print(f"[cyan]Step {step}: {action} - {result.get('status', 'unknown')}[/cyan]")
+
+    console.print(f"[bold]Running goal:[/bold] {goal}")
+    results = client.run_goal(goal, max_steps=max_steps, on_step=report_step)
+    if results and results[-1].get("status") == "completed":
+        console.print(f"[green]Goal completed in {len(results)} steps[/green]")
+    else:
+        console.print(
+            f"[yellow]Stopped after {len(results)} steps without confirmation "
+            "that the goal is complete[/yellow]"
+        )
     for result in results:
         console.print(result)
 

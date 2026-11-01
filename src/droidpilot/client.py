@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from .actions.executor import ActionExecutor
 from .actions.models import ActionModel
@@ -25,7 +25,7 @@ class DroidPilotClient:
 
     def __post_init__(self) -> None:
         if self.device is None:
-            self.device = UIAutomatorDevice()
+            self.device = UIAutomatorDevice(serial=settings.device_id)
         if self.executor is None:
             self.executor = ActionExecutor(self.device)
         if self.agent is None:
@@ -119,7 +119,12 @@ class DroidPilotClient:
             f"Element {action.element_id} does not exist (available: 1-{max_id})"
         )
 
-    def run_goal(self, goal: str, max_steps: int = 20) -> list[dict[str, Any]]:
+    def run_goal(
+        self,
+        goal: str,
+        max_steps: int = 20,
+        on_step: Callable[[int, dict[str, Any]], None] | None = None,
+    ) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
         recent: list[dict[str, Any]] = []
 
@@ -137,6 +142,8 @@ class DroidPilotClient:
                 self.history.record(action={"type": "error"}, result=result)
                 results.append(result)
                 recent.append({"action": {"type": "error"}, "result": result})
+                if on_step is not None:
+                    on_step(len(results), result)
                 # Transient model/device errors should not kill the whole goal loop.
                 if len(recent) >= 3 and all(r.get("result", {}).get("status") == "error" for r in recent[-3:]):
                     break
@@ -145,6 +152,8 @@ class DroidPilotClient:
             self.history.record(action=validated.model_dump(), result=result)
             results.append(result)
             recent.append({"action": validated.model_dump(exclude_none=True), "result": result})
+            if on_step is not None:
+                on_step(len(results), result)
 
             if result.get("status") == "completed":
                 break

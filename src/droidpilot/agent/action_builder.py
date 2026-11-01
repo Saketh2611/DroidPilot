@@ -50,6 +50,8 @@ def build_action_from_llm(data: dict[str, Any]) -> ActionModel:
                 "resource_id": target.get("resource_id"),
                 "description": target.get("description"),
                 "class_name": target.get("class_name"),
+                "x": target.get("x"),
+                "y": target.get("y"),
             }
         )
     if action_type == "type":

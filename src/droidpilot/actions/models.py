@@ -11,6 +11,14 @@ class TargetModel(BaseModel):
     description: str | None = None
     element_id: int | None = None
     class_name: str | None = None
+    x: int | None = Field(default=None, ge=0)
+    y: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_coordinates(self) -> "TargetModel":
+        if (self.x is None) != (self.y is None):
+            raise ValueError("Tap coordinates need both x and y")
+        return self
 
 
 class ActionModel(BaseModel):
@@ -46,8 +54,19 @@ class TapAction(ActionModel):
     def validate_target(self) -> "TapAction":
         if self.target is None and self.element_id is None:
             raise ValueError("Tap action needs target or element_id")
-        if self.target is not None and self.target.text is not None and not self.target.text.strip():
-            raise ValueError("Tap target text cannot be empty")
+        if self.target is not None:
+            if self.target.text is not None and not self.target.text.strip():
+                raise ValueError("Tap target text cannot be empty")
+            if not any(
+                (
+                    self.target.text,
+                    self.target.resource_id,
+                    self.target.description,
+                    self.target.element_id,
+                    self.target.x is not None,
+                )
+            ):
+                raise ValueError("Tap target needs a selector or coordinates")
         return self
 
 
