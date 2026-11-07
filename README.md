@@ -266,6 +266,48 @@ adb devices
 3. Connect via USB and approve the debug prompt
 4. Confirm with `adb devices` (status should be `device`)
 
+### Connect an Android phone with Wireless debugging
+
+For Android 11 and later, wireless debugging pairs your phone with this computer
+over the same Wi-Fi network. Install a recent version of Android SDK Platform
+Tools first, then:
+
+1. On the phone, enable **Developer options** (tap **Build number** 7 times in
+   Settings → About phone, if needed).
+2. In Developer options, enable **Wireless debugging**. Keep the phone and
+   computer on the same Wi-Fi network.
+3. Open **Wireless debugging** → **Pair device with pairing code**. The phone
+   displays a pairing IP address, pairing port, and code.
+4. On the computer, pair using the pairing address and port shown on the phone:
+
+   ```bash
+   adb pair 192.168.1.25:37123
+   ```
+
+   Enter the pairing code when ADB prompts for it. Use your phone's displayed
+   address and port; these example values will differ.
+5. Return to the main **Wireless debugging** screen and find the device's IP
+   address and ADB port. This is a separate port from the pairing port. Connect:
+
+   ```bash
+   adb connect 192.168.1.25:42117
+   adb devices
+   ```
+
+   The device should appear with status `device`. Use the serial shown by
+   `adb devices` (usually the phone's IP address and connection port) in the
+   project-root `.env` file:
+
+   ```env
+   DROIDPILOT_DEVICE_ID=192.168.1.25:42117
+   ```
+
+   Then verify the connection with `droidpilot devices` and
+   `droidpilot connect`. Keeping `DROIDPILOT_DEVICE_ID` set ensures DroidPilot
+   selects this phone if other devices are connected. The phone may show a new
+   connection port after Wi-Fi changes or a restart; run `adb connect` again
+   and update `.env` if the serial changes.
+
 ### Connect to Android TV over Wi-Fi
 
 Enable **Network debugging** or **Wireless debugging** in the TV's developer
@@ -316,9 +358,9 @@ DROIDPILOT_MAX_STEPS=20
 DROIDPILOT_SCREENSHOT_DIR=./screenshots
 DROIDPILOT_DEVICE_ID=          # optional ADB serial; set to the TV IP:port when using a TV
 
-# Optional Groq support
-GROQ_API_KEY=
-GROQ_MODEL=llama-3.3-70b-versatile
+# Optional Groq fallback (Gemini remains the primary model)
+GROQ_API_KEY=your_groq_api_key_here
+GROQ_MODEL=openai/gpt-oss-120b
 ```
 
 Settings are loaded via `pydantic-settings` in `config.py`.
@@ -330,14 +372,24 @@ Settings are loaded via `pydantic-settings` in `config.py`.
 | `DROIDPILOT_PROVIDER` | `gemini` | Which planner to use |
 | `DROIDPILOT_MAX_STEPS` | `20` | Max steps per `run_goal` |
 | `DROIDPILOT_DEVICE_ID` | auto | ADB serial for multi-device setups |
+| `GROQ_API_KEY` | — | Enables Groq as fallback when Gemini calls fail |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq fallback model |
 
 If `GOOGLE_API_KEY` is missing, DroidPilot uses **MockAgent** — a small deterministic planner for Chrome / Calculator / Settings demos without calling an API.
+
+When both API keys are configured, Gemini is tried first and Groq's
+`openai/gpt-oss-120b` is used as the fallback. On the first Gemini failure,
+DroidPilot immediately tries Groq and permanently switches to it for the rest
+of the process; restarting DroidPilot resets the selection. The breaker wraps
+only the LLM agents, not device observation or action execution. If Groq is not
+configured, Gemini errors are reported without a fallback.
 
 ---
 
 ## LLM setup and action contract
 
-DroidPilot uses the **Google GenAI SDK** (`google.genai`), not the deprecated `google.generativeai`.
+DroidPilot uses the **Google GenAI SDK** (`google.genai`) for Gemini and the
+Groq SDK for its optional Groq fallback.
 
 The model must return **one JSON object per step**. Examples:
 

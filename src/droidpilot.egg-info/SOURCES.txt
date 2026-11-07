@@ -15,10 +15,14 @@ src/droidpilot/actions/executor.py
 src/droidpilot/actions/models.py
 src/droidpilot/actions/validator.py
 src/droidpilot/agent/__init__.py
+src/droidpilot/agent/action_builder.py
 src/droidpilot/agent/base.py
+src/droidpilot/agent/circuit_breaker.py
 src/droidpilot/agent/gemini_agent.py
 src/droidpilot/agent/groq_agent.py
+src/droidpilot/agent/json_utils.py
 src/droidpilot/agent/mock_agent.py
+src/droidpilot/agent/prompts.py
 src/droidpilot/device/__init__.py
 src/droidpilot/device/adb.py
 src/droidpilot/device/base.py
@@ -32,7 +36,12 @@ src/droidpilot/state/observer.py
 src/droidpilot/utils/__init__.py
 src/droidpilot/utils/logging.py
 tests/test_actions.py
+tests/test_agent_parsing.py
+tests/test_agent_vision.py
+tests/test_circuit_breaker.py
 tests/test_codegen.py
+tests/test_device_selection.py
 tests/test_hierarchy_parser.py
 tests/test_mock_agent.py
+tests/test_run_progress.py
 tests/test_shell_parsing.py

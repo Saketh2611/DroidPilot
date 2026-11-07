@@ -6,7 +6,10 @@ from typing import Any, Callable
 from .actions.executor import ActionExecutor
 from .actions.models import ActionModel
 from .actions.validator import ActionValidator
+from .agent.base import Agent
+from .agent.circuit_breaker import CircuitBreakerAgent
 from .agent.gemini_agent import GeminiAgent
+from .agent.groq_agent import GroqAgent
 from .agent.mock_agent import MockAgent
 from .config import settings
 from .device.base import AndroidDevice
@@ -29,7 +32,15 @@ class DroidPilotClient:
         if self.executor is None:
             self.executor = ActionExecutor(self.device)
         if self.agent is None:
-            self.agent = GeminiAgent() if settings.is_llm_enabled else MockAgent()
+            self.agent = self._create_agent()
+
+    def _create_agent(self) -> Agent:
+        if not settings.is_llm_enabled:
+            return MockAgent()
+
+        primary = GeminiAgent()
+        fallback = GroqAgent() if settings.groq_api_key else None
+        return CircuitBreakerAgent(primary, fallback) if fallback else primary
 
     def connect(self, serial: str | None = None) -> dict[str, Any]:
         self.device.connect(serial=serial)
