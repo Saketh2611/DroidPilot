@@ -36,7 +36,7 @@ Rules:
 7. If the UI is loading or transitioning, return wait.
 8. Never invent UI text or element_ids that are not present.
 9. For requests to dial a phone number, use the dial action directly instead of tapping the dialer keypad.
-10. Use the screenshot as well as ui_elements. On Android TV, controls may be visible but missing from the accessibility tree; tap their center using screen coordinates from the screenshot.
+10. Use the provided ui_elements and device information. Do not invent screen coordinates; use visible element ids or selectors.
 11. After opening an app or tapping a control, re-check the new screenshot before choosing the next action. To enter a search, open the app's visible search control, focus its input field, type the requested query, and submit it.
 
 Common packages (use when relevant; device may differ):

@@ -7,11 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    google_api_key: str = Field(default="", alias="GOOGLE_API_KEY")
-    gemini_model: str = Field(default="gemini-3.5-flash", alias="GEMINI_MODEL")
-    groq_api_key: str = Field(default="", alias="GROQ_API_KEY")
-    groq_model: str = Field(default="openai/gpt-oss-120b", alias="GROQ_MODEL")
-    provider: str = Field(default="gemini", alias="DROIDPILOT_PROVIDER")
+    ollama_url: str = Field(default="http://localhost:11434", alias="OLLAMA_URL")
+    ollama_model: str = Field(default="qwen2.5:1.5b", alias="OLLAMA_MODEL")
     max_steps: int = Field(default=20, alias="DROIDPILOT_MAX_STEPS")
     screenshot_dir: str = Field(default="./screenshots", alias="DROIDPILOT_SCREENSHOT_DIR")
     device_id: str | None = Field(default=None, alias="DROIDPILOT_DEVICE_ID")
@@ -23,11 +20,6 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
-
-    @property
-    def is_llm_enabled(self) -> bool:
-        return bool(self.google_api_key) and self.provider.lower() == "gemini"
-
 
 settings = Settings()
 

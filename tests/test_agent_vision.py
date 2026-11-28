@@ -1,38 +1,44 @@
-from types import SimpleNamespace
+import json
 
-from droidpilot.agent.action_builder import build_action_from_llm
-from droidpilot.agent.gemini_agent import GeminiAgent
+from droidpilot.agent.ollama_agent import OllamaAgent
 from droidpilot.state.models import DeviceState
 
 
-def test_gemini_request_includes_latest_screenshot(tmp_path):
-    screenshot = tmp_path / "screen.png"
-    image_bytes = b"test screenshot bytes"
-    screenshot.write_bytes(image_bytes)
+def test_ollama_request_uses_configured_model_and_json(monkeypatch):
     captured = {}
 
-    def generate_content(**kwargs):
-        captured.update(kwargs)
-        return SimpleNamespace(text='{"type":"tap","target":{"x":120,"y":240}}')
+    class Response:
+        def __enter__(self):
+            return self
 
-    agent = GeminiAgent.__new__(GeminiAgent)
-    agent.api_key = "test-key"
-    agent.model = "test-model"
-    agent.client = SimpleNamespace(
-        models=SimpleNamespace(generate_content=generate_content)
-    )
-    state = DeviceState(screenshot=str(screenshot))
+        def __exit__(self, *_args):
+            return False
 
-    action = agent.next_action("tap Search", state)
+        def read(self):
+            return json.dumps(
+                {"message": {"content": '{"type":"tap","target":{"text":"Search"}}'}}
+            ).encode()
 
-    image_part = captured["contents"][1]
-    assert image_part.inline_data.data == image_bytes
-    assert image_part.inline_data.mime_type == "image/png"
-    assert action.target.x == 120
-    assert action.target.y == 240
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["timeout"] = timeout
+        captured["payload"] = json.loads(request.data)
+        return Response()
+
+    monkeypatch.setattr("droidpilot.agent.ollama_agent.urlopen", fake_urlopen)
+    agent = OllamaAgent(url="http://localhost:11434", model="qwen2.5:1.5b")
+    action = agent.next_action("tap Search", DeviceState())
+
+    assert captured["url"] == "http://localhost:11434/api/chat"
+    assert captured["payload"]["model"] == "qwen2.5:1.5b"
+    assert captured["payload"]["format"] == "json"
+    assert captured["payload"]["stream"] is False
+    assert action.target.text == "Search"
 
 
 def test_action_builder_preserves_visual_tap_coordinates():
+    from droidpilot.agent.action_builder import build_action_from_llm
+
     action = build_action_from_llm(
         {"type": "tap", "target": {"x": 120, "y": 240}}
     )

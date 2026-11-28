@@ -22,20 +22,13 @@ def test_client_uses_configured_device_serial(monkeypatch):
     assert constructor_calls == [serial]
 
 
-def test_client_wraps_gemini_with_groq_fallback_when_configured(monkeypatch):
-    from droidpilot.agent.circuit_breaker import CircuitBreakerAgent
-
+def test_client_uses_ollama_agent(monkeypatch):
     device = Mock()
-    monkeypatch.setattr(client_module.settings, "google_api_key", "configured")
-    monkeypatch.setattr(client_module.settings, "provider", "gemini")
-    monkeypatch.setattr(client_module.settings, "groq_api_key", "configured")
     monkeypatch.setattr(client_module, "UIAutomatorDevice", lambda **kwargs: device)
 
     client = client_module.DroidPilotClient()
 
-    assert isinstance(client.agent, CircuitBreakerAgent)
-    assert isinstance(client.agent.primary, client_module.GeminiAgent)
-    assert isinstance(client.agent.fallback, client_module.GroqAgent)
+    assert isinstance(client.agent, client_module.OllamaAgent)
 
 
 def test_adb_shell_targets_selected_device(monkeypatch):

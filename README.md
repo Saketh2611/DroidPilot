@@ -69,7 +69,7 @@ flowchart TD
 | Step | Layer | What it does |
 |---|---|---|
 | **① Observe** | `device/` | Screenshot, UI hierarchy, current app package |
-| **② Plan** | `agent/` | Sends goal + UI to Gemini; gets back JSON like `{"type":"tap","element_id":5}` |
+| **② Plan** | `agent/` | Sends goal + UI to Ollama; gets back JSON like `{"type":"tap","element_id":5}` |
 | **③ Validate** | `actions/` | Rejects bad or unknown actions before they run |
 | **④ Execute** | `actions/` + `device/` | Maps action to uiautomator2 calls on the phone |
 | **⑤ Done** | `agent/` | LLM returns `{"type":"done"}` when the goal is finished |
@@ -99,7 +99,7 @@ Step 5  Observe → search results       Plan → done
 |---|---|
 | `cli.py` | Commands and interactive shell |
 | `client.py` | Runs the observe → plan → validate → execute loop |
-| `agent/` | LLM planner (Gemini, Groq, or mock fallback) |
+| `agent/` | Ollama powered LLM planner |
 | `actions/` | Action schemas, validation, execution |
 | `device/` | Phone connection via uiautomator2 + ADB |
 | `state/` | `DeviceState` and numbered `UIElement` list |
@@ -150,7 +150,7 @@ The LLM decides **what** to do next. DroidPilot controls **how** it is executed 
 
 ### Does the planner see the screen?
 
-**Yes, with the Gemini provider.** Each step sends Gemini both the UI hierarchy and the latest screenshot, so it can use visible controls even when Android TV does not expose them in the accessibility tree.
+The planner receives the Android accessibility hierarchy as text. Qwen 2.5 1.5B does not receive screenshots, so controls must be exposed in the hierarchy to be selected reliably.
 
 Each step, the LLM receives **JSON text** built in `agent/prompts.py`:
 
@@ -160,13 +160,7 @@ Each step, the LLM receives **JSON text** built in `agent/prompts.py`:
 - **ui_elements** — flat list from the Android accessibility tree (`text`, `resource_id`, `description`, `bounds`, `clickable`, `element_id`)
 - **recent_actions** — last few steps for context
 
-Each step, the planner receives:
-
-- The goal, current app, device info, and recent actions
-- `ui_elements` from the Android accessibility hierarchy
-- The latest screenshot image
-
-The model may tap a UI element or use an `{ "x": ..., "y": ... }` screen coordinate when a visible control is missing from the hierarchy. Coordinate taps are checked against the screen dimensions. Screenshot input is used by Gemini; other providers may not support images.
+Each step, the planner receives the goal, current app, device info, recent actions, and `ui_elements` from the Android accessibility hierarchy. It does not receive the screenshot image.
 
 ---
 
@@ -184,9 +178,7 @@ DroidPilot/
 │   │   └── executor.py        # Action → device calls
 │   ├── agent/
 │   │   ├── base.py            # Agent ABC
-│   │   ├── gemini_agent.py    # Google GenAI planner
-│   │   ├── groq_agent.py      # Groq planner (optional)
-│   │   ├── mock_agent.py      # Deterministic fallback (no API key)
+│   │   ├── ollama_agent.py    # Local Ollama planner
 │   │   ├── prompts.py         # System prompt + user payload builder
 │   │   ├── json_utils.py      # Robust JSON extraction
 │   │   └── action_builder.py  # LLM dict → ActionModel
@@ -339,57 +331,42 @@ changes.
 
 On first connect, uiautomator2 may install its agent APK on the device automatically. Ensure the phone stays unlocked during initial setup.
 
+Install [Ollama](https://ollama.com), then download the configured model:
+
+```bash
+ollama pull qwen2.5:1.5b
+```
+
 ---
 
 ## Environment configuration
 
-Create a `.env` file in the project root:
+The planner runs locally through Ollama. Create a `.env` file in the project root:
 
 ```env
-# Required for LLM-powered goals (Gemini)
-GOOGLE_API_KEY=your_google_api_key_here
-GEMINI_MODEL=gemini-2.0-flash
-
-# Provider selection
-DROIDPILOT_PROVIDER=gemini
-
-# Optional
+OLLAMA_URL=http://localhost:11434
+OLLAMA_MODEL=qwen2.5:1.5b
 DROIDPILOT_MAX_STEPS=20
 DROIDPILOT_SCREENSHOT_DIR=./screenshots
-DROIDPILOT_DEVICE_ID=          # optional ADB serial; set to the TV IP:port when using a TV
-
-# Optional Groq fallback (Gemini remains the primary model)
-GROQ_API_KEY=your_groq_api_key_here
-GROQ_MODEL=openai/gpt-oss-120b
+DROIDPILOT_DEVICE_ID=          # optional ADB serial
+DROIDPILOT_CONFIRMATION_MODE=true
 ```
-
-Settings are loaded via `pydantic-settings` in `config.py`.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GOOGLE_API_KEY` | — | Enables Gemini planner |
-| `GEMINI_MODEL` | `gemini-3.5-flash` | Model name for `google.genai` |
-| `DROIDPILOT_PROVIDER` | `gemini` | Which planner to use |
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama server base URL |
+| `OLLAMA_MODEL` | `qwen2.5:1.5b` | Local model tag |
 | `DROIDPILOT_MAX_STEPS` | `20` | Max steps per `run_goal` |
 | `DROIDPILOT_DEVICE_ID` | auto | ADB serial for multi-device setups |
-| `GROQ_API_KEY` | — | Enables Groq as fallback when Gemini calls fail |
-| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq fallback model |
+| `DROIDPILOT_SCREENSHOT_DIR` | `./screenshots` | Where device screenshots are stored |
 
-If `GOOGLE_API_KEY` is missing, DroidPilot uses **MockAgent** — a small deterministic planner for Chrome / Calculator / Settings demos without calling an API.
-
-When both API keys are configured, Gemini is tried first and Groq's
-`openai/gpt-oss-120b` is used as the fallback. On the first Gemini failure,
-DroidPilot immediately tries Groq and permanently switches to it for the rest
-of the process; restarting DroidPilot resets the selection. The breaker wraps
-only the LLM agents, not device observation or action execution. If Groq is not
-configured, Gemini errors are reported without a fallback.
+Start Ollama before running a natural-language goal. No provider API keys are needed.
 
 ---
 
 ## LLM setup and action contract
 
-DroidPilot uses the **Google GenAI SDK** (`google.genai`) for Gemini and the
-Groq SDK for its optional Groq fallback.
+DroidPilot sends the goal, current package, accessibility elements, and recent actions to the local Ollama `/api/chat` endpoint. Qwen 2.5 1.5B receives text only, so action selection uses the accessibility tree rather than screenshots.
 
 The model must return **one JSON object per step**. Examples:
 
@@ -567,14 +544,14 @@ results = client.run_goal("open calculator")
 
 ### 3. Agent (`agent/`)
 
-**GeminiAgent** sends:
+**OllamaAgent** sends:
 
 - `SYSTEM_PROMPT` — allowed actions, rules, common packages
 - User payload — goal, `current_package`, ranked `ui_elements`, recent actions
 
-It requests JSON mode when supported, retries on empty/malformed responses, and uses `extract_json_object()` + `build_action_from_llm()`.
+It requests JSON output and uses `extract_json_object()` + `build_action_from_llm()` to validate the returned action.
 
-**MockAgent** provides offline demos for Chrome search, Calculator, and Settings without an API key.
+**MockAgent** remains available for deterministic offline behavior when explicitly injected.
 
 ### 4. Validator (`actions/validator.py`)
 
@@ -618,12 +595,7 @@ LLM JSON  →  Validator (whitelist)  →  Executor (fixed methods)  →  uiauto
 5. Parse it in `agent/action_builder.py`
 6. Add tests under `tests/`
 
-### Add a new LLM provider
-
-1. Subclass `Agent` in `agent/base.py`
-2. Implement `next_action(goal, state, history)` returning an `ActionModel`
-3. Reuse `prompts.py`, `json_utils.py`, and `action_builder.py`
-4. Wire it in `client.py` based on `settings.provider`
+The Ollama integration lives in `agent/ollama_agent.py` and uses the standard library HTTP client; no Python provider SDK is needed.
 
 ### Use programmatically (no CLI)
 
@@ -663,11 +635,11 @@ Check: USB debugging on, cable supports data, RSA fingerprint approved, correct 
 - UI may have changed between observation and tap — DroidPilot caches bounds to reduce this
 - Prefer taps by `text` / `resource_id` when IDs are unstable
 
-### LLM returns invalid JSON
+### Ollama is unavailable or returns invalid JSON
 
-- Confirm `GOOGLE_API_KEY` is set: `droidpilot config`
-- DroidPilot retries up to 4 times and strips markdown fences
-- Try a stable model via `GEMINI_MODEL=gemini-2.0-flash`
+- Start Ollama and check `OLLAMA_URL` with `droidpilot config`
+- Confirm the model is downloaded: `ollama pull qwen2.5:1.5b`
+- Set `OLLAMA_MODEL` to the exact local model tag
 
 ### Goal stops early with errors
 
