@@ -11,6 +11,9 @@ from ..agent.json_utils import extract_json_object
 from ..agent.prompts import SYSTEM_PROMPT, build_user_prompt
 from ..config import settings
 from ..state.models import DeviceState
+from ..utils.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 class GroqAgent(Agent):
@@ -42,6 +45,11 @@ class GroqAgent(Agent):
                     response_format={"type": "json_object"},
                 )
                 content = response.choices[0].message.content
+                logger.info(
+                    "Groq raw response model=%s content=%s",
+                    self.model,
+                    content,
+                )
                 action_data = extract_json_object(content or "")
                 return build_action_from_llm(action_data)
             except Exception as exc:

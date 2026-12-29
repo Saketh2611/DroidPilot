@@ -16,6 +16,9 @@ from .device.base import AndroidDevice
 from .device.uiautomator import UIAutomatorDevice
 from .session.history import SessionHistory
 from .state.models import DeviceState, UIElement
+from .utils.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -36,11 +39,30 @@ class DroidPilotClient:
 
     def _create_agent(self) -> Agent:
         if not settings.is_llm_enabled:
+            logger.info("No usable LLM provider configured; using MockAgent")
             return MockAgent()
 
-        primary = GeminiAgent()
-        fallback = GroqAgent() if settings.groq_api_key else None
-        return CircuitBreakerAgent(primary, fallback) if fallback else primary
+        provider = settings.provider.lower()
+        if provider == "groq":
+            logger.info("Using Groq agent model=%s", settings.groq_model)
+            return GroqAgent()
+        if provider == "gemini" and settings.google_api_key:
+            primary = GeminiAgent()
+            fallback = GroqAgent() if settings.groq_api_key else None
+            logger.info(
+                "Using Gemini agent model=%s%s",
+                settings.gemini_model,
+                " with Groq fallback" if fallback else "",
+            )
+            return CircuitBreakerAgent(primary, fallback) if fallback else primary
+        if provider == "gemini" and settings.groq_api_key:
+            logger.info(
+                "Google API key missing; using Groq agent model=%s",
+                settings.groq_model,
+            )
+            return GroqAgent()
+        logger.info("No usable LLM provider configured; using MockAgent")
+        return MockAgent()
 
     def connect(self, serial: str | None = None) -> dict[str, Any]:
         self.device.connect(serial=serial)
@@ -142,13 +164,35 @@ class DroidPilotClient:
         for _ in range(max_steps):
             raw_state = self.device.observe()
             state = self._build_state(raw_state)
+            step = len(results) + 1
+            logger.info(
+                "Step %d observe current_package=%s calculator_package=%s "
+                "ui_elements=%d screenshot=%s",
+                step,
+                state.current_package,
+                state.calculator_package,
+                len(state.ui_elements),
+                state.screenshot,
+            )
 
             try:
                 action = self.agent.next_action(goal=goal, state=state, history=recent)
+                logger.info(
+                    "Step %d agent=%s action=%s",
+                    step,
+                    type(self.agent).__name__,
+                    action.model_dump(exclude_none=True),
+                )
                 validated = self.validator.validate(action)
                 validated = self._sanitize_action(validated, state)
                 result = self.executor.execute(validated)
+                logger.info(
+                    "Step %d executor_result=%s",
+                    step,
+                    result,
+                )
             except Exception as exc:
+                logger.exception("Step %d failed", step)
                 result = {"status": "error", "error": str(exc)}
                 self.history.record(action={"type": "error"}, result=result)
                 results.append(result)
