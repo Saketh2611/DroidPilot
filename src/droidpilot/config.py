@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     ollama_url: str = Field(default="http://localhost:11434", alias="OLLAMA_URL")
-    ollama_model: str = Field(default="qwen2.5:1.5b", alias="OLLAMA_MODEL")
+    ollama_model: str = Field(default="qwen3:4b", alias="OLLAMA_MODEL")
     max_steps: int = Field(default=20, alias="DROIDPILOT_MAX_STEPS")
     screenshot_dir: str = Field(default="./screenshots", alias="DROIDPILOT_SCREENSHOT_DIR")
     device_id: str | None = Field(default=None, alias="DROIDPILOT_DEVICE_ID")

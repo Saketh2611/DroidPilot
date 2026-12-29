@@ -37,6 +37,7 @@ class OllamaAgent(Agent):
             ],
             "stream": False,
             "format": "json",
+            "think": False,
             "options": {"temperature": 0},
         }
         request = Request(

@@ -334,7 +334,7 @@ On first connect, uiautomator2 may install its agent APK on the device automatic
 Install [Ollama](https://ollama.com), then download the configured model:
 
 ```bash
-ollama pull qwen2.5:1.5b
+ollama pull qwen3:4b
 ```
 
 ---
@@ -345,7 +345,7 @@ The planner runs locally through Ollama. Create a `.env` file in the project roo
 
 ```env
 OLLAMA_URL=http://localhost:11434
-OLLAMA_MODEL=qwen2.5:1.5b
+OLLAMA_MODEL=qwen3:4b
 DROIDPILOT_MAX_STEPS=20
 DROIDPILOT_SCREENSHOT_DIR=./screenshots
 DROIDPILOT_DEVICE_ID=          # optional ADB serial
@@ -355,7 +355,7 @@ DROIDPILOT_CONFIRMATION_MODE=true
 | Variable | Default | Purpose |
 |---|---|---|
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama server base URL |
-| `OLLAMA_MODEL` | `qwen2.5:1.5b` | Local model tag |
+| `OLLAMA_MODEL` | `qwen3:4b` | Local model tag |
 | `DROIDPILOT_MAX_STEPS` | `20` | Max steps per `run_goal` |
 | `DROIDPILOT_DEVICE_ID` | auto | ADB serial for multi-device setups |
 | `DROIDPILOT_SCREENSHOT_DIR` | `./screenshots` | Where device screenshots are stored |
@@ -638,7 +638,7 @@ Check: USB debugging on, cable supports data, RSA fingerprint approved, correct 
 ### Ollama is unavailable or returns invalid JSON
 
 - Start Ollama and check `OLLAMA_URL` with `droidpilot config`
-- Confirm the model is downloaded: `ollama pull qwen2.5:1.5b`
+- Confirm the model is downloaded: `ollama pull qwen3:4b`
 - Set `OLLAMA_MODEL` to the exact local model tag
 
 ### Goal stops early with errors
